@@ -21,6 +21,6 @@ Ricrea TV Time (chiuso il 2026-07-15) per **uso personale**, partendo dall'expor
 - Emulatore su Wayland+NVIDIA: serve `QT_QPA_PLATFORM=xcb` con `-gpu host`, altrimenti resta offline (`docs/run-emulator.sh`).
 - Bottom nav mobile: `<a>` semplici in `grid grid-cols-4`, non `flux:link` (sfasa icona/testo); safe-area richiede `viewport-fit=cover`.
 
-**Backlog:** pulizia dead-code Fortify residuo. La chiave TMDB esposta negli screenshot della guida (luglio) è stata rigenerata dall'utente il 2026-10-11: la questione è chiusa. `Http::pool` (stagioni e provider) funziona on-device: verificato dall'utente con un resync reale sulla v1.2.1 (2026-10-11).
+**Questioni chiuse:** il codice Fortify residuo è stato rimosso (verificato il 2026-12-28). La chiave TMDB esposta negli screenshot della guida (luglio) è stata rigenerata dall'utente il 2026-10-11: la questione è chiusa. `Http::pool` (stagioni e provider) funziona on-device: verificato dall'utente con un resync reale sulla v1.2.1 (2026-10-11).
 
 Correlati: [[seed-sqlite-workflow]], [[on-device-migrations-on-update]], [[android-filechooser-patch]], [[strip-personal-data-before-push-release]].
