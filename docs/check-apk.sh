@@ -47,9 +47,11 @@ if grep -qx '\.env' "$tmp/files"; then
   if [[ -n "$keys" ]]; then
     found+="${found:+$'\n'}$(printf '%s\n' "$keys" | sed 's/^/.env: /')"
   fi
-  # Chiavi obbligatorie: se manca o ha un altro valore, l'APK non si pubblica.
+  # Chiavi obbligatorie: se manca, ha un altro valore o e' ripetuta con valori
+  # diversi, l'APK non si pubblica.
   for setting in APP_DEBUG=false APP_ENV=production; do
-    if ! grep -Eq "^${setting%%=*}=[\"']?${setting#*=}[\"']?[[:space:]]*$" "$tmp/env"; then
+    values=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${setting%%=*}[[:space:]]*=" "$tmp/env" || true)
+    if [[ -z "$values" ]] || grep -Evq "^${setting%%=*}=[\"']?${setting#*=}[\"']?[[:space:]]*$" <<<"$values"; then
       found+="${found:+$'\n'}.env: serve $setting"
     fi
   done

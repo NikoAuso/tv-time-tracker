@@ -59,6 +59,7 @@ it('rejects an APK with personal data or secrets', function (string $file, strin
     'previous app keys' => ['.env', RELEASE_ENV.'APP_PREVIOUS_KEYS=base64:abc='],
     'debug mode' => ['.env', "APP_ENV=production\nAPP_DEBUG=true"],
     'local environment' => ['.env', "APP_ENV=local\nAPP_DEBUG=false"],
+    'debug mode enabled by a duplicate key' => ['.env', RELEASE_ENV.'APP_DEBUG=true'],
     'missing debug setting' => ['.env', 'APP_ENV=production'],
 ]);
 
