@@ -194,6 +194,8 @@ return [
         'docs',
         '.claude',
         '.mcp.json',
+        // Upload temporanei di Livewire, per esempio lo zip dell'export GDPR.
+        'storage/app/private/livewire-tmp',
     ],
 
     /*

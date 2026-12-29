@@ -131,7 +131,7 @@ php artisan native:package android      # APK firmato (release)
 
 Il build Gradle richiede un JDK 17 o 21: con Java più recenti il compilatore Kotlin fallisce, quindi va impostato `JAVA_HOME` di conseguenza.
 
-I build di release non imbarcano `TMDB_TOKEN` (escluso via `cleanup_env_keys`): ogni utente inserisce il proprio. Il bundle copia l'intera root del progetto ignorando `.gitignore`: quello che non deve finire nell'APK va escluso in `cleanup_exclude_files` (`config/nativephp.php`). Per un APK da distribuire, sposta prima `database/seed.sqlite`, così l'app parte vuota.
+I build di release non imbarcano `TMDB_TOKEN` (escluso via `cleanup_env_keys`): ogni utente inserisce il proprio. Il bundle copia l'intera root del progetto ignorando `.gitignore`: quello che non deve finire nell'APK va escluso in `cleanup_exclude_files` (`config/nativephp.php`). Per un APK da distribuire, sposta prima `database/seed.sqlite`, così l'app parte vuota, e controlla il risultato con `./docs/check-apk.sh <file.apk>`: segnala dati personali e segreti rimasti nel bundle.
 
 ## Aggiornare l'app senza perdere i dati
 
