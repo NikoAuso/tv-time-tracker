@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Controlla che un APK da pubblicare non contenga dati personali o segreti.
+# Controlla che un APK da pubblicare non contenga dati personali o segreti e che
+# giri in modalita' production, senza debug.
 # Il bundle NativePHP copia tutta la root del progetto e ignora .gitignore.
 #
 # Uso:
@@ -46,9 +47,14 @@ if grep -qx '\.env' "$tmp/files"; then
   if [[ -n "$keys" ]]; then
     found+="${found:+$'\n'}$(printf '%s\n' "$keys" | sed 's/^/.env: /')"
   fi
-  if grep -Eqi '^APP_DEBUG="?true' "$tmp/env"; then
-    echo "ATTENZIONE: APP_DEBUG=true nel .env dell'APK." >&2
-  fi
+  # Chiavi obbligatorie: se manca o ha un altro valore, l'APK non si pubblica.
+  for setting in APP_DEBUG=false APP_ENV=production; do
+    if ! grep -Eq "^${setting%%=*}=[\"']?${setting#*=}[\"']?[[:space:]]*$" "$tmp/env"; then
+      found+="${found:+$'\n'}.env: serve $setting"
+    fi
+  done
+else
+  found+="${found:+$'\n'}.env: manca"
 fi
 
 if [[ -n "$found" ]]; then
@@ -57,4 +63,4 @@ if [[ -n "$found" ]]; then
   exit 1
 fi
 
-echo "OK: $(wc -l <"$tmp/files") file controllati, nessun dato personale o segreto."
+echo "OK: $(wc -l <"$tmp/files") file controllati, nessun dato personale o segreto, modalita' production."

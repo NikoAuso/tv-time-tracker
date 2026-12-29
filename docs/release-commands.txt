@@ -24,22 +24,40 @@ gh release view v1.0.0 --web
 # Usa SEMPRE lo stesso keystore (credentials/app-release-key.jks) e le stesse
 # password: se le perdi non potrai più firmare aggiornamenti.
 
-# 1) Incrementa la versione nel .env
+# 1) Nel .env
 #    NATIVEPHP_APP_VERSION=X.Y.Z      (il version_code si auto-incrementa)
+#    APP_ENV=production
+#    APP_DEBUG=false
+#    Dopo la release rimetti APP_ENV=local e APP_DEBUG=true per lo sviluppo.
 
-# 2) Build pubblico (app vuota, senza dati personali) + firma (serve JDK 17/21)
+# 2) Se nativephp/mobile e' cambiato in composer.lock dall'ultima release,
+#    rigenera il progetto Android: nativephp/ e' gitignorata e composer install
+#    non la aggiorna, quindi le correzioni della parte nativa non arriverebbero
+#    nell'APK. native:install cancella la patch del file chooser: riapplicala.
+composer install
+php artisan native:install android
+./docs/patch-android-filechooser.sh
+
+# 3) Build pubblico (app vuota, senza dati personali) + firma (serve JDK 17/21)
+npm ci && npm run build
+php artisan optimize:clear
 mv database/seed.sqlite /tmp/seed-personale.sqlite
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 php artisan native:package android --no-interaction
 mv /tmp/seed-personale.sqlite database/seed.sqlite
 
-# 3) Copia l'APK con nome versionato
+# 4) Copia l'APK con nome versionato
 cp nativephp/android/app/build/outputs/apk/release/app-release.apk ~/tvtimetracker-vX.Y.Z.apk
 
-# 4) Verifica il contenuto: il bundle ignora .gitignore e copia tutta la root.
-#    Se lo script non risponde OK, NON pubblicare.
+# 5) Verifica il contenuto: il bundle ignora .gitignore e copia tutta la root.
+#    Se lo script non risponde OK, NON pubblicare. Il certificato stampato da
+#    apksigner dev'essere lo stesso della release precedente, altrimenti Android
+#    rifiuta l'aggiornamento.
 ./docs/check-apk.sh ~/tvtimetracker-vX.Y.Z.apk
 apksigner verify --print-certs ~/tvtimetracker-vX.Y.Z.apk
 
-# 5) Pubblica
+# 6) Prova l'APK sul telefono (aggiornamento sopra la versione precedente, dopo
+#    un backup da Importa / Esporta dati) e da zero su un emulatore.
+
+# 7) Pubblica
 git push
 gh release create vX.Y.Z ~/tvtimetracker-vX.Y.Z.apk --title "TvTimeTracker vX.Y.Z" --notes "..."

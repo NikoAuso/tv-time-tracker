@@ -12,6 +12,8 @@ it('strips secrets and local build settings from the bundled .env', function (st
     expect(config('nativephp.cleanup_env_keys'))->toContain($key);
 })->with(['APP_KEY', 'APP_PREVIOUS_KEYS', 'TMDB_TOKEN', '*_PASSWORD', 'ANDROID_KEYSTORE_FILE', 'ANDROID_KEY_ALIAS', 'NATIVEPHP_ANDROID_SDK_LOCATION']);
 
+const RELEASE_ENV = "APP_ENV=production\nAPP_DEBUG=false\n";
+
 /**
  * @param  array<string, string>  $files
  */
@@ -23,7 +25,7 @@ function checkApk(array $files): int
     try {
         $zip = new ZipArchive();
         $zip->open($bundle, ZipArchive::OVERWRITE);
-        foreach (['artisan' => '', '.env' => 'APP_NAME=Test', ...$files] as $name => $content) {
+        foreach (['artisan' => '', '.env' => RELEASE_ENV, ...$files] as $name => $content) {
             $zip->addFromString($name, $content);
         }
         $zip->close();
@@ -52,9 +54,12 @@ it('rejects an APK with personal data or secrets', function (string $file, strin
     'composer credentials' => ['auth.json', '{}'],
     'signing key' => ['credentials/app-release-key.jks', 'x'],
     'leftover upload' => ['storage/app/private/livewire-tmp/a.zip.json', '{}'],
-    'TMDB token' => ['.env', 'TMDB_TOKEN=abc'],
-    'app key' => ['.env', 'APP_KEY=base64:abc='],
-    'previous app keys' => ['.env', 'APP_PREVIOUS_KEYS=base64:abc='],
+    'TMDB token' => ['.env', RELEASE_ENV.'TMDB_TOKEN=abc'],
+    'app key' => ['.env', RELEASE_ENV.'APP_KEY=base64:abc='],
+    'previous app keys' => ['.env', RELEASE_ENV.'APP_PREVIOUS_KEYS=base64:abc='],
+    'debug mode' => ['.env', "APP_ENV=production\nAPP_DEBUG=true"],
+    'local environment' => ['.env', "APP_ENV=local\nAPP_DEBUG=false"],
+    'missing debug setting' => ['.env', 'APP_ENV=production'],
 ]);
 
 it('does not approve a file that is not a NativePHP APK', function () {
