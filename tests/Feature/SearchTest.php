@@ -255,3 +255,29 @@ it('fails gracefully when the movie cannot be fetched', function () {
 
     expect(UserMovie::where('user_id', $user->id)->exists())->toBeFalse();
 });
+
+it('explains that TMDB is unreachable instead of failing', function (array $state) {
+    Http::fake(['https://api.themoviedb.org/*' => Http::failedConnection()]);
+
+    Livewire::actingAs(User::factory()->create())->test('pages::search', $state)
+        ->assertOk()
+        ->assertSee('TMDB non raggiungibile')
+        ->assertDontSee('Nessun risultato.');
+})->with([
+    'trending' => [[]],
+    'browse' => [['browse' => 'movies']],
+    'search' => [['q' => 'dune']],
+]);
+
+it('does not add or open a title while TMDB is unreachable', function () {
+    Http::fake(['https://api.themoviedb.org/*' => Http::failedConnection()]);
+
+    Livewire::actingAs(User::factory()->create())->test('pages::search')
+        ->call('add', 100, 'series')->assertOk()
+        ->call('watched', 100)->assertOk()
+        ->call('open', 100, 'movies')->assertOk()->assertNoRedirect();
+
+    expect(Show::count())->toBe(0)
+        ->and(Movie::count())->toBe(0)
+        ->and(UserMovie::count())->toBe(0);
+});
