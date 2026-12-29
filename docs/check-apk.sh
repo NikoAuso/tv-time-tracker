@@ -41,8 +41,8 @@ found=$(grep -Ei "$forbidden" "$tmp/files" | grep -Ev '^\.env\.example$|/$|/\.gi
 if grep -qx '\.env' "$tmp/files"; then
   unzip -p "$tmp/bundle.zip" .env >"$tmp/env" || fail ".env illeggibile"
   # Stampa solo i nomi: i valori non devono finire nel terminale o nei log.
-  keys=$(grep -E '^(TMDB_TOKEN|ANDROID_KEY[A-Z_]*|[A-Z0-9_]*(PASSWORD|SECRET))=' "$tmp/env" \
-    | grep -Ev "=(null|\"\"|'')?[[:space:]]*$" | cut -d= -f1 || true)
+  keys=$(grep -E '^(APP_KEY|APP_PREVIOUS_KEYS|TMDB_TOKEN|ANDROID_KEY[A-Z_]*|[A-Z0-9_]*(PASSWORD|SECRET))=' "$tmp/env" \
+    | grep -Ev "^[A-Z0-9_]+=(null|\"\"|'')?[[:space:]]*$" | cut -d= -f1 || true)
   if [[ -n "$keys" ]]; then
     found+="${found:+$'\n'}$(printf '%s\n' "$keys" | sed 's/^/.env: /')"
   fi

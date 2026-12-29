@@ -10,7 +10,7 @@ it('keeps personal data and agent config out of the Android bundle', function (s
 
 it('strips secrets and local build settings from the bundled .env', function (string $key) {
     expect(config('nativephp.cleanup_env_keys'))->toContain($key);
-})->with(['TMDB_TOKEN', '*_PASSWORD', 'ANDROID_KEYSTORE_FILE', 'ANDROID_KEY_ALIAS', 'NATIVEPHP_ANDROID_SDK_LOCATION']);
+})->with(['APP_KEY', 'APP_PREVIOUS_KEYS', 'TMDB_TOKEN', '*_PASSWORD', 'ANDROID_KEYSTORE_FILE', 'ANDROID_KEY_ALIAS', 'NATIVEPHP_ANDROID_SDK_LOCATION']);
 
 /**
  * @param  array<string, string>  $files
@@ -53,6 +53,8 @@ it('rejects an APK with personal data or secrets', function (string $file, strin
     'signing key' => ['credentials/app-release-key.jks', 'x'],
     'leftover upload' => ['storage/app/private/livewire-tmp/a.zip.json', '{}'],
     'TMDB token' => ['.env', 'TMDB_TOKEN=abc'],
+    'app key' => ['.env', 'APP_KEY=base64:abc='],
+    'previous app keys' => ['.env', 'APP_PREVIOUS_KEYS=base64:abc='],
 ]);
 
 it('does not approve a file that is not a NativePHP APK', function () {
