@@ -7,6 +7,7 @@ use App\Models\UserShow;
 use App\Services\Tmdb;
 use App\Services\TmdbLibrary;
 use Flux\Flux;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -20,6 +21,8 @@ new #[Title('Cerca')] class extends Component {
     public string $view = 'list';
 
     public string $browse = '';
+
+    private bool $offline = false;
 
     public function updatedQ(): void
     {
@@ -36,6 +39,37 @@ new #[Title('Cerca')] class extends Component {
         return filled($this->token());
     }
 
+    /** True se in questa richiesta TMDB non era raggiungibile. */
+    public function isOffline(): bool
+    {
+        return $this->offline;
+    }
+
+    /**
+     * Esegue una chiamata a TMDB: senza rete restituisce $default invece di far
+     * fallire la pagina, e non ritenta con le chiamate successive.
+     *
+     * @template T
+     *
+     * @param  Closure(Tmdb): T  $call
+     * @param  T  $default
+     * @return T
+     */
+    private function tmdb(Closure $call, mixed $default = null): mixed
+    {
+        if ($this->offline || ! $this->hasToken()) {
+            return $default;
+        }
+
+        try {
+            return $call(new Tmdb($this->token()));
+        } catch (ConnectionException) {
+            $this->offline = true;
+
+            return $default;
+        }
+    }
+
     /**
      * Risultati TMDB con flag "in libreria".
      *
@@ -45,14 +79,13 @@ new #[Title('Cerca')] class extends Component {
     public function results(): array
     {
         $q = trim($this->q);
-        if (mb_strlen($q) < 2 || ! $this->hasToken()) {
+        if (mb_strlen($q) < 2) {
             return [];
         }
 
-        $tmdb = new Tmdb($this->token());
         $movies = $this->type === 'movies';
 
-        return $this->mapItems($movies ? $tmdb->searchMovies($q) : $tmdb->searchShows($q), $movies);
+        return $this->mapItems($this->tmdb(fn (Tmdb $tmdb): array => $movies ? $tmdb->searchMovies($q) : $tmdb->searchShows($q), []), $movies);
     }
 
     /**
@@ -61,7 +94,7 @@ new #[Title('Cerca')] class extends Component {
     #[Computed]
     public function trendingShows(): array
     {
-        return $this->hasToken() ? $this->mapItems((new Tmdb($this->token()))->trendingShows(), false) : [];
+        return $this->mapItems($this->tmdb(fn (Tmdb $tmdb): array => $tmdb->trendingShows(), []), false);
     }
 
     /**
@@ -70,7 +103,7 @@ new #[Title('Cerca')] class extends Component {
     #[Computed]
     public function trendingMovies(): array
     {
-        return $this->hasToken() ? $this->mapItems((new Tmdb($this->token()))->trendingMovies(), true) : [];
+        return $this->mapItems($this->tmdb(fn (Tmdb $tmdb): array => $tmdb->trendingMovies(), []), true);
     }
 
     /**
@@ -128,13 +161,13 @@ new #[Title('Cerca')] class extends Component {
     {
         if ($type === 'movies') {
             $movie = Movie::where('tmdb_id', $tmdbId)->first()
-                ?? ($this->hasToken() ? (new TmdbLibrary(new Tmdb($this->token())))->addMovie($tmdbId) : null);
+                ?? $this->tmdb(fn (Tmdb $tmdb): ?Movie => (new TmdbLibrary($tmdb))->addMovie($tmdbId));
 
             return $movie ? $this->redirect(route('movies.show', $movie), navigate: true) : null;
         }
 
         $show = Show::where('tmdb_id', $tmdbId)->first()
-            ?? ($this->hasToken() ? (new TmdbLibrary(new Tmdb($this->token())))->addShow($tmdbId) : null);
+            ?? $this->tmdb(fn (Tmdb $tmdb): ?Show => (new TmdbLibrary($tmdb))->addShow($tmdbId));
 
         return $show ? $this->redirect(route('shows.show', $show), navigate: true) : null;
     }
@@ -145,11 +178,9 @@ new #[Title('Cerca')] class extends Component {
             return;
         }
 
-        $library = new TmdbLibrary(new Tmdb($this->token()));
-
-        $added = ($type ?? $this->type) === 'movies'
-            ? $library->addMovie($tmdbId, (int) Auth::id())
-            : $library->addShow($tmdbId, (int) Auth::id());
+        $added = $this->tmdb(fn (Tmdb $tmdb): Movie|Show|null => ($type ?? $this->type) === 'movies'
+            ? (new TmdbLibrary($tmdb))->addMovie($tmdbId, (int) Auth::id())
+            : (new TmdbLibrary($tmdb))->addShow($tmdbId, (int) Auth::id()));
 
         unset($this->results, $this->trendingShows, $this->trendingMovies);
 
@@ -162,7 +193,7 @@ new #[Title('Cerca')] class extends Component {
     public function watched(int $tmdbId): void
     {
         $movie = Movie::where('tmdb_id', $tmdbId)->first()
-            ?? ($this->hasToken() ? (new TmdbLibrary(new Tmdb($this->token())))->addMovie($tmdbId) : null);
+            ?? $this->tmdb(fn (Tmdb $tmdb): ?Movie => (new TmdbLibrary($tmdb))->addMovie($tmdbId));
 
         if ($movie !== null) {
             UserMovie::updateOrCreate(
@@ -233,7 +264,7 @@ new #[Title('Cerca')] class extends Component {
             @php $results = $this->results; @endphp
 
             @if (empty($results))
-                <flux:text class="py-12 text-center text-zinc-500">{{ __('Nessun risultato.') }}</flux:text>
+                <flux:text class="py-12 text-center text-zinc-500">{{ $this->isOffline() ? __('TMDB non raggiungibile: controlla la connessione e riprova.') : __('Nessun risultato.') }}</flux:text>
             @elseif ($view === 'grid')
                 <div class="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                     @foreach ($results as $item)
@@ -290,7 +321,7 @@ new #[Title('Cerca')] class extends Component {
                 <flux:heading size="lg">{{ $browseTitle }}</flux:heading>
             </div>
             @if (empty($browseItems))
-                <flux:text class="py-12 text-center text-zinc-500">{{ __('Nessun contenuto di tendenza.') }}</flux:text>
+                <flux:text class="py-12 text-center text-zinc-500">{{ $this->isOffline() ? __('TMDB non raggiungibile: controlla la connessione e riprova.') : __('Nessun contenuto di tendenza.') }}</flux:text>
             @else
                 <div class="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                     @foreach ($browseItems as $item)
@@ -320,6 +351,10 @@ new #[Title('Cerca')] class extends Component {
                     </div>
                 @endif
             @endforeach
+
+            @if ($this->isOffline())
+                <flux:text class="py-12 text-center text-zinc-500">{{ __('TMDB non raggiungibile: controlla la connessione e riprova.') }}</flux:text>
+            @endif
         @endif
     @endunless
 </div>
