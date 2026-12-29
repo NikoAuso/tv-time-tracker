@@ -166,6 +166,9 @@ return [
         '*_PASSWORD',
         'DB_USERNAME',
         'TMDB_TOKEN',
+        // Sul telefono NativePHP genera una chiave per installazione: questa non serve e sarebbe pubblica.
+        'APP_KEY',
+        'APP_PREVIOUS_KEYS',
         // Servono solo al build sul PC, non all'app.
         'ANDROID_KEYSTORE_FILE',
         'ANDROID_KEY_ALIAS',
