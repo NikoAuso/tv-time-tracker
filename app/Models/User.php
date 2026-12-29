@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Casts\EncryptedOrMissing;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -49,7 +50,7 @@ class User extends Authenticatable
     {
         return [
             'pin' => 'hashed',
-            'tmdb_token' => 'encrypted',
+            'tmdb_token' => EncryptedOrMissing::class,
         ];
     }
 
