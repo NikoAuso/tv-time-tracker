@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
 it('keeps personal data and agent config out of the Android bundle', function (string $path) {
@@ -66,3 +67,41 @@ it('rejects an APK with personal data or secrets', function (string $file, strin
 it('does not approve a file that is not a NativePHP APK', function () {
     expect(Process::run([base_path('docs/check-apk.sh'), base_path('composer.json')])->exitCode())->toBe(2);
 });
+
+function guardBuild(string $command, bool $withSeed = true): int
+{
+    $project = sys_get_temp_dir().'/guard-'.uniqid();
+    File::makeDirectory($project.'/database', recursive: true);
+
+    try {
+        if ($withSeed) {
+            File::put($project.'/database/seed.sqlite', 'x');
+        }
+
+        return (int) Process::env(['CLAUDE_PROJECT_DIR' => $project])
+            ->input((string) json_encode(['tool_input' => ['command' => $command]]))
+            ->run(['bash', base_path('.claude/hooks/guard-release-personal-data.sh')])
+            ->exitCode();
+    } finally {
+        File::deleteDirectory($project);
+    }
+}
+
+it('blocks a distributable build while the personal library is in place', function (string $command) {
+    expect(guardBuild($command))->toBe(2);
+})->with([
+    'default build type' => 'php artisan native:package android --no-interaction',
+    'explicit release' => 'php artisan native:package android --build-type=release',
+    'bundle' => 'php artisan native:package android --build-type=bundle',
+    'option before the command' => 'php artisan --no-interaction native:package android',
+    'pseudo-TTY wrapper' => 'script -qfec "JAVA_HOME=/jdk php artisan native:package android --no-interaction" /dev/null',
+    'iOS release' => 'php artisan native:build --release',
+]);
+
+it('allows a distributable build once the personal library is moved away', function () {
+    expect(guardBuild('php artisan native:package android --no-interaction', withSeed: false))->toBe(0);
+});
+
+it('allows development commands with the personal library in place', function (string $command) {
+    expect(guardBuild($command))->toBe(0);
+})->with(['php artisan native:run android', 'php artisan native:install android', 'php artisan test']);
