@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Movie;
+use App\Support\Payload;
 use Illuminate\Support\Carbon;
 
 /**
@@ -61,8 +62,9 @@ class MovieMatcher
      */
     private function releaseDate(?array $found, ?int $year): ?Carbon
     {
-        if (! empty($found['release_date'])) {
-            return rescue(fn () => Carbon::parse((string) $found['release_date']), null, report: false);
+        $date = Payload::string($found['release_date'] ?? null);
+        if (! empty($date)) {
+            return rescue(fn () => Carbon::parse($date), null, report: false);
         }
 
         return $year ? Carbon::createFromDate($year, 1, 1)->startOfDay() : null;

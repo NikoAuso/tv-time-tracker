@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Episode;
 use App\Models\Show;
 use App\Services\Tmdb;
+use App\Support\Payload;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -74,7 +75,7 @@ class SyncShows extends Command
 
                 return;
             }
-            $show->tmdb_id = $found['id'];
+            $show->tmdb_id = Payload::int($found['id'] ?? null);
         }
 
         $data = $tmdb->getShow((int) $show->tmdb_id);
@@ -95,7 +96,7 @@ class SyncShows extends Command
             'first_air_date' => ($data['first_air_date'] ?? '') ?: null,
             'total_episodes' => $data['number_of_episodes'] ?? null,
             'status' => $data['status'] ?? null,
-            'genres' => array_column($data['genres'] ?? [], 'name'),
+            'genres' => array_column(Payload::rows($data['genres'] ?? null), 'name'),
         ])->save();
         $counters['synced']++;
 
@@ -103,11 +104,12 @@ class SyncShows extends Command
             return;
         }
 
-        $seasonNumbers = array_map(intval(...), array_filter(array_column($data['seasons'] ?? [], 'season_number'), fn ($n) => $n !== null));
+        $seasonNumbers = Payload::ints($data['seasons'] ?? null, 'season_number');
 
         foreach ($tmdb->getSeasonsEpisodes((int) $show->tmdb_id, $seasonNumbers) as $seasonNumber => $episodes) {
             foreach ($episodes as $episode) {
-                if (! isset($episode['episode_number'])) {
+                $number = Payload::int($episode['episode_number'] ?? null);
+                if ($number === null) {
                     continue;
                 }
 
@@ -115,7 +117,7 @@ class SyncShows extends Command
                     [
                         'show_id' => $show->id,
                         'season_number' => (int) $seasonNumber,
-                        'episode_number' => (int) $episode['episode_number'],
+                        'episode_number' => $number,
                     ],
                     [
                         'tmdb_id' => $episode['id'] ?? null,

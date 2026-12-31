@@ -60,7 +60,7 @@ class WatchProviders
      */
     private function refresh(string $type, Collection $models): void
     {
-        $models = $models->filter(fn (Movie|Show $model): bool => (bool) $model->tmdb_id)->keyBy('id');
+        $models = $models->filter(fn (Movie|Show $model): bool => (bool) $model->tmdb_id)->keyBy(fn (Movie|Show $model): int => $model->id);
 
         $providers = $this->tmdb->manyProviders($type, $models->map(fn (Movie|Show $model): int => (int) $model->tmdb_id)->all());
 

@@ -10,6 +10,7 @@ use App\Models\UserMovie;
 use App\Models\UserShow;
 use App\Models\WatchedEpisode;
 use App\Services\MovieMatcher;
+use App\Support\Payload;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -56,13 +57,11 @@ class ImportTvTimeJson extends Command
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     private function readJson(string $file): array
     {
-        $data = json_decode((string) file_get_contents($file), true);
-
-        return is_array($data) ? $data : [];
+        return Payload::rows(json_decode((string) file_get_contents($file), true));
     }
 
     /**
@@ -71,16 +70,16 @@ class ImportTvTimeJson extends Command
     private function importSeries(array $series, int $userId): void
     {
         foreach ($series as $s) {
-            $tvdb = data_get($s, 'id.tvdb');
+            $tvdb = Payload::int(data_get($s, 'id.tvdb'));
             if (! $tvdb) {
                 continue;
             }
 
-            $show = Show::firstOrCreate(['tvdb_id' => (int) $tvdb], ['name' => (string) ($s['title'] ?? '')]);
+            $show = Show::firstOrCreate(['tvdb_id' => $tvdb], ['name' => (string) Payload::string($s['title'] ?? null)]);
 
             $hasWatched = false;
-            foreach ($s['seasons'] ?? [] as $season) {
-                foreach ($season['episodes'] ?? [] as $ep) {
+            foreach (Payload::rows($s['seasons'] ?? null) as $season) {
+                foreach (Payload::rows($season['episodes'] ?? null) as $ep) {
                     if (! ($ep['is_watched'] ?? false) && empty($ep['watched_at'])) {
                         continue;
                     }
@@ -89,15 +88,15 @@ class ImportTvTimeJson extends Command
                     $episode = Episode::firstOrCreate(
                         [
                             'show_id' => $show->id,
-                            'season_number' => (int) ($season['number'] ?? 0),
-                            'episode_number' => (int) ($ep['number'] ?? 0),
+                            'season_number' => Payload::int($season['number'] ?? null) ?? 0,
+                            'episode_number' => Payload::int($ep['number'] ?? null) ?? 0,
                         ],
-                        $this->present(['name' => $ep['name'] ?? null]),
+                        $this->present(['name' => Payload::string($ep['name'] ?? null)]),
                     );
 
                     WatchedEpisode::firstOrCreate(
                         ['user_id' => $userId, 'episode_id' => $episode->id],
-                        ['watched_at' => $this->date($ep['watched_at'] ?? null)],
+                        ['watched_at' => $this->date(Payload::string($ep['watched_at'] ?? null))],
                     );
                 }
             }
@@ -107,7 +106,7 @@ class ImportTvTimeJson extends Command
                 $this->present([
                     'status' => $hasWatched ? 'following' : 'watchlist',
                     'is_favorite' => (bool) ($s['is_favorite'] ?? false),
-                    'followed_at' => $this->date($s['created_at'] ?? null),
+                    'followed_at' => $this->date(Payload::string($s['created_at'] ?? null)),
                 ]),
             );
         }
@@ -122,17 +121,17 @@ class ImportTvTimeJson extends Command
 
         foreach ($movies as $m) {
             $movie = $matcher->resolve([
-                'imdb_id' => data_get($m, 'id.imdb'),
-                'title' => $m['title'] ?? null,
-                'year' => isset($m['year']) ? (int) $m['year'] : null,
+                'imdb_id' => Payload::string(data_get($m, 'id.imdb')),
+                'title' => Payload::string($m['title'] ?? null),
+                'year' => Payload::int($m['year'] ?? null),
             ]);
 
             UserMovie::updateOrCreate(
                 ['user_id' => $userId, 'movie_id' => $movie->id],
                 $this->present([
                     'status' => 'watched',
-                    'watched_at' => $this->date($m['watched_at'] ?? null),
-                    'rewatch_count' => (int) ($m['rewatch_count'] ?? 0),
+                    'watched_at' => $this->date(Payload::string($m['watched_at'] ?? null)),
+                    'rewatch_count' => Payload::int($m['rewatch_count'] ?? null) ?? 0,
                     'is_favorite' => (bool) ($m['is_favorite'] ?? false),
                 ]),
             );

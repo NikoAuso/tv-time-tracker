@@ -9,6 +9,7 @@ use App\Models\Movie;
 use App\Models\Show;
 use App\Models\UserMovie;
 use App\Models\UserShow;
+use App\Support\Payload;
 
 /**
  * Aggiunge alla libreria dell'utente una serie o un film trovato su TMDB,
@@ -34,15 +35,16 @@ class TmdbLibrary
                 'first_air_date' => ($data['first_air_date'] ?? '') ?: null,
                 'total_episodes' => $data['number_of_episodes'] ?? null,
                 'status' => $data['status'] ?? null,
-                'genres' => array_column($data['genres'] ?? [], 'name'),
+                'genres' => array_column(Payload::rows($data['genres'] ?? null), 'name'),
             ],
         );
 
-        $seasonNumbers = array_map(intval(...), array_filter(array_column($data['seasons'] ?? [], 'season_number'), fn ($n) => $n !== null));
+        $seasonNumbers = Payload::ints($data['seasons'] ?? null, 'season_number');
 
         foreach ($this->tmdb->getSeasonsEpisodes($tmdbId, $seasonNumbers) as $seasonNumber => $episodes) {
             foreach ($episodes as $episode) {
-                if (! isset($episode['episode_number'])) {
+                $number = Payload::int($episode['episode_number'] ?? null);
+                if ($number === null) {
                     continue;
                 }
 
@@ -50,7 +52,7 @@ class TmdbLibrary
                     [
                         'show_id' => $show->id,
                         'season_number' => (int) $seasonNumber,
-                        'episode_number' => (int) $episode['episode_number'],
+                        'episode_number' => $number,
                     ],
                     [
                         'tmdb_id' => $episode['id'] ?? null,
@@ -88,7 +90,7 @@ class TmdbLibrary
                 'overview' => $data['overview'] ?? null,
                 'release_date' => ($data['release_date'] ?? '') ?: null,
                 'runtime' => $data['runtime'] ?? null,
-                'genres' => array_column($data['genres'] ?? [], 'name'),
+                'genres' => array_column(Payload::rows($data['genres'] ?? null), 'name'),
             ],
         );
 

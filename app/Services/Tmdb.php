@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\Payload;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
@@ -23,7 +24,7 @@ class Tmdb
     private function client(?PendingRequest $request = null): PendingRequest
     {
         return ($request ?? Http::createPendingRequest())->baseUrl(self::BASE)
-            ->withToken($this->token ?? (string) config('services.tmdb.token'))
+            ->withToken($this->token ?? (string) Payload::string(config('services.tmdb.token')))
             ->withQueryParameters(['language' => self::LANGUAGE])
             ->acceptJson()
             // Ritenta solo errori transitori; 404 & co. tornano come risposta (gestita con ok()), senza eccezione.
@@ -50,7 +51,7 @@ class Tmdb
     {
         $response = $this->client()->get("/find/{$tvdbId}", ['external_source' => 'tvdb_id']);
 
-        return $response->ok() ? ($response->json('tv_results.0') ?: null) : null;
+        return $response->ok() ? (Payload::row($response->json('tv_results.0')) ?: null) : null;
     }
 
     /**
@@ -62,7 +63,7 @@ class Tmdb
     {
         $response = $this->client()->get("/find/{$imdbId}", ['external_source' => 'imdb_id']);
 
-        return $response->ok() ? ($response->json('movie_results.0') ?: null) : null;
+        return $response->ok() ? (Payload::row($response->json('movie_results.0')) ?: null) : null;
     }
 
     /**
@@ -78,7 +79,7 @@ class Tmdb
             return null;
         }
 
-        return $this->fillFromEnglish("/tv/{$tmdbId}", $response->json(), ['name', 'overview']);
+        return $this->fillFromEnglish("/tv/{$tmdbId}", Payload::row($response->json()), ['name', 'overview']);
     }
 
     /**
@@ -93,7 +94,7 @@ class Tmdb
     {
         $paths = collect($seasonNumbers)->mapWithKeys(fn (int $n): array => [$n => "/tv/{$tmdbId}/season/{$n}"])->all();
 
-        $seasons = array_map(fn (?array $json): array => (array) ($json['episodes'] ?? []), $this->getMany($paths));
+        $seasons = array_map(fn (?array $json): array => Payload::rows($json['episodes'] ?? null), $this->getMany($paths));
 
         $missing = array_filter($seasons, fn (array $episodes): bool => collect($episodes)->contains(
             fn (array $e): bool => $this->blankField($e, 'name') || $this->blankField($e, 'overview'),
@@ -101,11 +102,11 @@ class Tmdb
         $english = $this->getMany(array_intersect_key($paths, $missing), ['language' => 'en-US']);
 
         foreach ($english as $n => $json) {
-            $enByNumber = collect((array) ($json['episodes'] ?? []))->keyBy('episode_number');
+            $enByNumber = collect(Payload::rows($json['episodes'] ?? null))->keyBy(fn (array $e): int => Payload::int($e['episode_number'] ?? null) ?? 0);
 
             $seasons[$n] = collect($seasons[$n])->map(function (array $e) use ($enByNumber): array {
-                $enEp = $enByNumber->get($e['episode_number'] ?? null);
-                if (! is_array($enEp)) {
+                $enEp = $enByNumber->get(Payload::int($e['episode_number'] ?? null) ?? 0);
+                if ($enEp === null) {
                     return $e;
                 }
                 foreach (['name', 'overview'] as $field) {
@@ -140,7 +141,7 @@ class Tmdb
 
             foreach (array_keys($chunk) as $key) {
                 $response = $responses[$key] ?? null;
-                $results[$key] = $response instanceof Response && $response->ok() ? (array) $response->json() : null;
+                $results[$key] = $response instanceof Response && $response->ok() ? Payload::row($response->json()) : null;
             }
         }
 
@@ -166,7 +167,7 @@ class Tmdb
         if (! $en->ok()) {
             return $data;
         }
-        $enData = $en->json();
+        $enData = Payload::row($en->json());
 
         foreach ($missing as $field) {
             if (! $this->blankField($enData, $field)) {
@@ -182,7 +183,7 @@ class Tmdb
      */
     private function blankField(array $data, string $field): bool
     {
-        return trim((string) ($data[$field] ?? '')) === '';
+        return trim((string) Payload::string($data[$field] ?? null)) === '';
     }
 
     /**
@@ -205,8 +206,8 @@ class Tmdb
         $normalize = fn (string $value): string => (string) preg_replace('/[^a-z0-9]/', '', mb_strtolower($value));
         $query = $normalize($title);
 
-        $exact = array_values(array_filter($results, fn (array $r): bool => $normalize((string) ($r['title'] ?? '')) === $query
-            || $normalize((string) ($r['original_title'] ?? '')) === $query));
+        $exact = array_values(array_filter($results, fn (array $r): bool => $normalize((string) Payload::string($r['title'] ?? null)) === $query
+            || $normalize((string) Payload::string($r['original_title'] ?? null)) === $query));
 
         // Senza match di titolo e senza anno, l'ordine di rilevanza TMDB è la scelta migliore.
         if ($exact === [] && $year === null) {
@@ -220,8 +221,8 @@ class Tmdb
         }
 
         usort($pool, function (array $a, array $b) use ($year): int {
-            $ya = (int) substr((string) ($a['release_date'] ?? ''), 0, 4);
-            $yb = (int) substr((string) ($b['release_date'] ?? ''), 0, 4);
+            $ya = (int) substr((string) Payload::string($a['release_date'] ?? null), 0, 4);
+            $yb = (int) substr((string) Payload::string($b['release_date'] ?? null), 0, 4);
 
             return abs($ya - $year) <=> abs($yb - $year);
         });
@@ -238,7 +239,7 @@ class Tmdb
     {
         $response = $this->client()->get('/search/tv', ['query' => $query]);
 
-        return $response->ok() ? ($response->json('results') ?? []) : [];
+        return $response->ok() ? Payload::rows($response->json('results')) : [];
     }
 
     /**
@@ -250,7 +251,7 @@ class Tmdb
     {
         $response = $this->client()->get('/search/movie', ['query' => $query]);
 
-        return $response->ok() ? ($response->json('results') ?? []) : [];
+        return $response->ok() ? Payload::rows($response->json('results')) : [];
     }
 
     /**
@@ -266,7 +267,7 @@ class Tmdb
             return null;
         }
 
-        return $this->fillFromEnglish("/movie/{$tmdbId}", $response->json(), ['title', 'overview']);
+        return $this->fillFromEnglish("/movie/{$tmdbId}", Payload::row($response->json()), ['title', 'overview']);
     }
 
     /**
@@ -308,7 +309,7 @@ class Tmdb
     {
         $response = $this->client()->get("/{$type}/{$tmdbId}/watch/providers");
 
-        return $this->parseProviders($response->ok() ? ($response->json("results.{$region}") ?? []) : []);
+        return $this->parseProviders($response->ok() ? Payload::row($response->json("results.{$region}")) : []);
     }
 
     /**
@@ -327,7 +328,7 @@ class Tmdb
             $paths = array_map(fn (int $id): string => "/{$type}/{$id}/watch/providers", $chunk);
 
             foreach ($this->getMany($paths) as $key => $json) {
-                $providers[$key] = $this->parseProviders((array) data_get($json, "results.{$region}", []));
+                $providers[$key] = $this->parseProviders(Payload::row(data_get($json, "results.{$region}")));
             }
         }
 
@@ -341,11 +342,11 @@ class Tmdb
     private function parseProviders(array $data): array
     {
         return [
-            'link' => $data['link'] ?? null,
+            'link' => Payload::string($data['link'] ?? null),
             'flatrate' => array_map(fn (array $p): array => [
-                'name' => (string) $p['provider_name'],
-                'logo_path' => $p['logo_path'] ?? null,
-            ], $data['flatrate'] ?? []),
+                'name' => (string) Payload::string($p['provider_name'] ?? null),
+                'logo_path' => Payload::string($p['logo_path'] ?? null),
+            ], Payload::rows($data['flatrate'] ?? null)),
         ];
     }
 
@@ -356,13 +357,15 @@ class Tmdb
     {
         foreach (['it-IT', 'en-US'] as $language) {
             $response = $this->client()->get("/{$type}/{$tmdbId}/videos", ['language' => $language]);
-            $videos = collect((array) ($response->ok() ? ($response->json('results') ?? []) : []))
+            $videos = collect($response->ok() ? Payload::rows($response->json('results')) : [])
                 ->where('site', 'YouTube');
 
             $trailer = $videos->firstWhere('type', 'Trailer') ?? $videos->first();
 
-            if ($trailer !== null) {
-                return 'https://www.youtube.com/watch?v='.$trailer['key'];
+            $key = Payload::string($trailer['key'] ?? null);
+
+            if ($key !== null) {
+                return 'https://www.youtube.com/watch?v='.$key;
             }
         }
 
@@ -378,7 +381,7 @@ class Tmdb
     {
         $response = $this->client()->get('/trending/tv/week');
 
-        return $response->ok() ? ($response->json('results') ?? []) : [];
+        return $response->ok() ? Payload::rows($response->json('results')) : [];
     }
 
     /**
@@ -390,6 +393,6 @@ class Tmdb
     {
         $response = $this->client()->get('/trending/movie/week');
 
-        return $response->ok() ? ($response->json('results') ?? []) : [];
+        return $response->ok() ? Payload::rows($response->json('results')) : [];
     }
 }

@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\Movie;
 use App\Services\Tmdb;
+use App\Support\Payload;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -68,7 +69,8 @@ class SyncMovies extends Command
             $year = $movie->release_date?->year;
             $match = $tmdb->searchMovie($movie->title, $year);
             // La ricerca non include i generi: serve il dettaglio del film.
-            $detail = isset($match['id']) ? $tmdb->getMovie((int) $match['id']) : null;
+            $id = Payload::int($match['id'] ?? null);
+            $detail = $id !== null ? $tmdb->getMovie($id) : null;
         }
 
         if (! $match) {
@@ -85,7 +87,7 @@ class SyncMovies extends Command
             'overview' => (($match['overview'] ?? '') ?: ($detail['overview'] ?? $movie->overview)) ?? '',
             'release_date' => ($match['release_date'] ?? '') ?: $movie->release_date,
             'runtime' => $detail['runtime'] ?? $movie->runtime,
-            'genres' => $detail ? array_column($detail['genres'] ?? [], 'name') : $movie->genres,
+            'genres' => $detail ? array_column(Payload::rows($detail['genres'] ?? null), 'name') : $movie->genres,
         ])->save();
         $counters['synced']++;
     }

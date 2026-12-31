@@ -19,6 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AutoLoginSingleUser
 {
+    /**
+     * @param  Closure(Request): Response  $next
+     */
     public function handle(Request $request, Closure $next): Response
     {
         if (! Auth::check()) {
