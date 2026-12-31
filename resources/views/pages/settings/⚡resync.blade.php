@@ -4,6 +4,7 @@ use App\Models\Movie;
 use App\Models\Show;
 use App\Services\WatchProviders;
 use Flux\Flux;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
@@ -27,8 +28,14 @@ new #[Title('Risincronizza da TMDB')] class extends Component {
         // Una libreria grande supera i 30s di default di max_execution_time.
         set_time_limit(0);
 
-        Artisan::call('shows:sync', ['--all' => true]);
-        Artisan::call('movies:sync', ['--all' => true]);
+        try {
+            Artisan::call('shows:sync', ['--all' => true]);
+            Artisan::call('movies:sync', ['--all' => true]);
+        } catch (ConnectionException) {
+            Flux::toast(variant: 'danger', text: __('TMDB non è raggiungibile. Controlla la connessione e riprova.'));
+
+            return;
+        }
 
         $providers = app(WatchProviders::class);
         $providers->refreshShows(Show::whereNotNull('tmdb_id')->get());
