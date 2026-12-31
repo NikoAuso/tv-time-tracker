@@ -95,6 +95,7 @@ it('blocks a distributable build while the personal library is in place', functi
     'bundle' => 'php artisan native:package android --build-type=bundle',
     'option before the command' => 'php artisan --no-interaction native:package android',
     'pseudo-TTY wrapper' => 'script -qfec "JAVA_HOME=/jdk php artisan native:package android --no-interaction" /dev/null',
+    'line continuation' => "php artisan \\\n  native:package android",
     'iOS release' => 'php artisan native:build --release',
 ]);
 

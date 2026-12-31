@@ -8,6 +8,8 @@
 set -euo pipefail
 
 cmd=$(jq -r '.tool_input.command // empty')
+# Un comando spezzato con \ a fine riga per bash e' uno solo: grep legge riga per riga.
+cmd=${cmd//$'\\\n'/ }
 seed="${CLAUDE_PROJECT_DIR:-.}/database/seed.sqlite"
 
 if printf '%s' "$cmd" | grep -Eq 'artisan([[:space:]][^;&|]*)?[[:space:]]native:(package|build.*--release)' && [[ -f "$seed" ]]; then
