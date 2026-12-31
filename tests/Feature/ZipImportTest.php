@@ -120,3 +120,20 @@ it('imports the extension json zip from the import page', function () {
     expect(Show::where('tvdb_id', 77)->exists())->toBeTrue()
         ->and(WatchedEpisode::where('user_id', $user->id)->count())->toBe(1);
 });
+
+it('keeps the imported data when TMDB is unreachable during the sync', function (string $method, array $files) {
+    Http::fake(['*' => Http::failedConnection()]);
+    $user = User::factory()->create();
+
+    Livewire::actingAs($user)->test('pages::settings.import')
+        ->call($method, 'export.zip', base64_encode(exportZip($files)->getContent()))
+        ->assertHasNoErrors();
+
+    expect(WatchedEpisode::where('user_id', $user->id)->count())->toBe(1);
+})->with([
+    'tv time zip' => fn (): array => ['import', ['tracking-prod-records-v2.csv' => recordsCsv()]],
+    'extension zip' => fn (): array => ['importExtension', ['tvtime-series-2026.json' => json_encode([[
+        'id' => ['tvdb' => 77], 'title' => 'X',
+        'seasons' => [['number' => 1, 'episodes' => [['number' => 1, 'is_watched' => true]]]],
+    ]])]],
+]);

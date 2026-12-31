@@ -1,8 +1,10 @@
 <?php
 
+use App\Exceptions\InvalidBackupException;
 use App\Services\BundleSeeder;
 use App\Services\UserData;
 use Flux\Flux;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -81,9 +83,9 @@ new #[Title('Importa / Esporta dati')] class extends Component
         $this->cleanup($dir);
 
         if (filled($token)) {
-            Artisan::call('shows:sync');
-            Artisan::call('movies:sync');
-            Flux::toast(variant: 'success', text: __('Importazione e sincronizzazione TMDB completate.'));
+            if ($this->syncTmdb('shows:sync', 'movies:sync')) {
+                Flux::toast(variant: 'success', text: __('Importazione e sincronizzazione TMDB completate.'));
+            }
         } else {
             Flux::toast(variant: 'success', text: __('Importazione completata. Imposta un token TMDB per poster e trame.'));
         }
@@ -113,10 +115,11 @@ new #[Title('Importa / Esporta dati')] class extends Component
 
         config(['services.tmdb.token' => (string) Auth::user()->tmdb_token]);
         Artisan::call('import:tvtime-json', ['path' => $dir, '--user' => (int) Auth::id()]);
-        Artisan::call('shows:sync');
         $this->cleanup($dir);
 
-        Flux::toast(variant: 'success', text: __('Import dall\'estensione completato.'));
+        if ($this->syncTmdb('shows:sync')) {
+            Flux::toast(variant: 'success', text: __('Import dall\'estensione completato.'));
+        }
     }
 
     public function importJson(string $name, string $data): void
@@ -141,16 +144,22 @@ new #[Title('Importa / Esporta dati')] class extends Component
             return;
         }
 
-        UserData::import((int) Auth::id(), $decoded);
+        try {
+            UserData::import((int) Auth::id(), $decoded);
+        } catch (InvalidBackupException) {
+            $this->addError('jsonFile', __('Backup danneggiato: non è stato importato nulla.'));
+
+            return;
+        }
 
         // Come per gli altri import: con token, sincronizza da TMDB (poster, trame
         // e soprattutto l'elenco episodi, che il backup non contiene).
         $token = (string) Auth::user()->tmdb_token;
         if (filled($token)) {
             config(['services.tmdb.token' => $token]);
-            Artisan::call('shows:sync');
-            Artisan::call('movies:sync');
-            Flux::toast(text: __('Dati importati e sincronizzati con TMDB.'), variant: 'success');
+            if ($this->syncTmdb('shows:sync', 'movies:sync')) {
+                Flux::toast(text: __('Dati importati e sincronizzati con TMDB.'), variant: 'success');
+            }
         } else {
             Flux::toast(text: __('Dati importati. Imposta un token TMDB per poster, trame ed episodi.'), variant: 'success');
         }
@@ -161,6 +170,25 @@ new #[Title('Importa / Esporta dati')] class extends Component
         UserData::wipe((int) Auth::id());
 
         Flux::toast(variant: 'success', text: __('Tutti i tuoi dati sono stati eliminati.'));
+    }
+
+    /**
+     * Sincronizza dopo un import già salvato: se TMDB non è raggiungibile avvisa
+     * e ritorna false, senza far sembrare fallito l'import.
+     */
+    private function syncTmdb(string ...$commands): bool
+    {
+        try {
+            foreach ($commands as $command) {
+                Artisan::call($command);
+            }
+        } catch (ConnectionException) {
+            Flux::toast(variant: 'warning', text: __('Dati importati, ma TMDB non è raggiungibile. Quando torni online usa «Risincronizza da TMDB».'));
+
+            return false;
+        }
+
+        return true;
     }
 
     private function decodeUpload(string $data): string|false

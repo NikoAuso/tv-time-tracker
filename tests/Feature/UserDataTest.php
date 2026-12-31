@@ -226,3 +226,63 @@ it('wipes data from the settings page', function () {
         ->and(WatchedEpisode::where('user_id', $user->id)->count())->toBe(0)
         ->and(UserList::where('user_id', $user->id)->count())->toBe(0);
 });
+
+it('rejects a damaged backup with a notice and imports nothing', function (array $damage) {
+    $user = User::factory()->withoutTmdbToken()->create();
+    $json = (string) json_encode([
+        'app' => 'tv-time-tracker',
+        'version' => 1,
+        'shows' => [['tmdb_id' => 100, 'name' => 'House', 'status' => 'following']],
+        ...$damage,
+    ]);
+
+    Livewire::actingAs($user)->test('pages::settings.import')
+        ->call('importJson', 'backup.json', base64_encode($json))
+        ->assertHasErrors('jsonFile')
+        ->assertSee('Backup danneggiato');
+
+    expect(Show::count())->toBe(0)
+        ->and(UserShow::count())->toBe(0);
+})->with([
+    'episode without season' => [['shows' => [['tmdb_id' => 1, 'name' => 'A', 'watched_episodes' => [['episode' => 1]]]]]],
+    'list without name' => [['lists' => [['shows' => [100]]]]],
+    'list with a non numeric id' => [['lists' => [['name' => 'L', 'shows' => ['x']]]]],
+    'movie that is not an object' => [['movies' => ['x']]],
+    'shows that is not a list' => [['shows' => 'x']],
+    'unreadable date' => [['movies' => [['tmdb_id' => 2, 'title' => 'B', 'watched_at' => 'non-una-data']]]],
+    'genres that is not a list' => [['movies' => [['tmdb_id' => 2, 'title' => 'B', 'genres' => 'x']]]],
+]);
+
+it('exports the same data after a round trip', function () {
+    $source = User::factory()->create();
+    seedLibrary($source);
+    $export = UserData::export($source->id);
+
+    // Catalogo svuotato: l'import deve ricostruire tutto dal solo backup.
+    UserData::wipe($source->id);
+    Show::query()->delete();
+    Movie::query()->delete();
+
+    $target = User::factory()->create();
+    UserData::import($target->id, json_decode((string) json_encode($export), true));
+
+    expect(UserData::export($target->id))->toEqual($export);
+});
+
+it('keeps the imported data and warns when TMDB is unreachable', function () {
+    Http::fake(['*' => Http::failedConnection()]);
+    $source = User::factory()->create();
+    seedLibrary($source);
+    Show::query()->update(['overview' => null]);
+    $json = (string) json_encode(UserData::export($source->id));
+
+    $target = User::factory()->create();
+
+    Livewire::actingAs($target)->test('pages::settings.import')
+        ->call('importJson', 'backup.json', base64_encode($json))
+        ->assertHasNoErrors()
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params, JSON_UNESCAPED_UNICODE), 'TMDB non è raggiungibile'));
+
+    expect(UserShow::where('user_id', $target->id)->count())->toBe(1)
+        ->and(WatchedEpisode::where('user_id', $target->id)->count())->toBe(1);
+});
