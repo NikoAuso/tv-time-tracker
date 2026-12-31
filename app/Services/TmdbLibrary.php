@@ -26,6 +26,9 @@ class TmdbLibrary
             return null;
         }
 
+        // Prima di salvare: se la rete cade qui, non resta in catalogo una serie senza episodi.
+        $seasons = $this->tmdb->getSeasonsEpisodes($tmdbId, Payload::ints($data['seasons'] ?? null, 'season_number'));
+
         $show = Show::updateOrCreate(
             ['tmdb_id' => $tmdbId],
             [
@@ -39,9 +42,7 @@ class TmdbLibrary
             ],
         );
 
-        $seasonNumbers = Payload::ints($data['seasons'] ?? null, 'season_number');
-
-        foreach ($this->tmdb->getSeasonsEpisodes($tmdbId, $seasonNumbers) as $seasonNumber => $episodes) {
+        foreach ($seasons as $seasonNumber => $episodes) {
             foreach ($episodes as $episode) {
                 $number = Payload::int($episode['episode_number'] ?? null);
                 if ($number === null) {
