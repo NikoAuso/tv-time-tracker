@@ -80,3 +80,22 @@ it('warns and keeps the library untouched when TMDB is unreachable', function ()
     expect($show->fresh()->name)->toBe('House')
         ->and($show->fresh()->providers)->toEqual($providers);
 });
+
+it('warns and keeps saved providers when the connection drops halfway', function (string $failing) {
+    Http::fake([$failing => Http::failedConnection()] + [
+        '*/tv/500/season/*' => Http::response(['episodes' => [['id' => 1, 'episode_number' => 1, 'name' => 'Ep', 'overview' => 'Trama']]]),
+        '*/tv/500*' => Http::response(['id' => 500, 'name' => 'House', 'overview' => 'Trama', 'seasons' => [['season_number' => 1]]]),
+        '*' => Http::response([]),
+    ]);
+    $providers = ['link' => null, 'flatrate' => [['name' => 'Netflix', 'logo_path' => null]]];
+    $show = Show::factory()->create(['tmdb_id' => 500, 'providers' => $providers]);
+
+    Livewire::actingAs(User::factory()->create())->test('pages::settings.resync')
+        ->call('resync')
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params, JSON_UNESCAPED_UNICODE), 'TMDB non è raggiungibile'));
+
+    expect($show->fresh()->providers)->toEqual($providers);
+})->with([
+    'during episodes' => '*/tv/500/season/*',
+    'during providers' => '*/tv/500/watch/providers*',
+]);

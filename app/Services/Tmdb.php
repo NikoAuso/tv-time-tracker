@@ -127,7 +127,9 @@ class Tmdb
      *
      * @param  array<int, string>  $paths
      * @param  array<string, string>  $query
-     * @return array<int, array<string, mixed>|null> stessa chiave di $paths, null se fallita
+     * @return array<int, array<string, mixed>|null> stessa chiave di $paths, null se TMDB risponde con un errore
+     *
+     * @throws ConnectionException se la rete cade: un dato mancante non va scambiato per vuoto.
      */
     private function getMany(array $paths, array $query = []): array
     {
@@ -141,6 +143,9 @@ class Tmdb
 
             foreach (array_keys($chunk) as $key) {
                 $response = $responses[$key] ?? null;
+                if ($response instanceof ConnectionException) {
+                    throw $response;
+                }
                 $results[$key] = $response instanceof Response && $response->ok() ? Payload::row($response->json()) : null;
             }
         }

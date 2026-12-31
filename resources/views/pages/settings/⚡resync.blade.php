@@ -31,15 +31,15 @@ new #[Title('Risincronizza da TMDB')] class extends Component {
         try {
             Artisan::call('shows:sync', ['--all' => true]);
             Artisan::call('movies:sync', ['--all' => true]);
+
+            $providers = app(WatchProviders::class);
+            $providers->refreshShows(Show::whereNotNull('tmdb_id')->get());
+            $providers->refreshMovies(Movie::whereNotNull('tmdb_id')->get());
         } catch (ConnectionException) {
             Flux::toast(variant: 'danger', text: __('TMDB non è raggiungibile. Controlla la connessione e riprova.'));
 
             return;
         }
-
-        $providers = app(WatchProviders::class);
-        $providers->refreshShows(Show::whereNotNull('tmdb_id')->get());
-        $providers->refreshMovies(Movie::whereNotNull('tmdb_id')->get());
 
         Flux::toast(variant: 'success', text: __('Libreria risincronizzata da TMDB.'));
     }
