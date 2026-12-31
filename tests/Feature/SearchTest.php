@@ -281,3 +281,16 @@ it('does not add or open a title while TMDB is unreachable', function () {
         ->and(Movie::count())->toBe(0)
         ->and(UserMovie::count())->toBe(0);
 });
+
+it('leaves no show without episodes when the connection drops while adding it', function () {
+    Http::fake([
+        '*/tv/100/season/*' => Http::failedConnection(),
+        '*/tv/100*' => Http::response(['id' => 100, 'name' => 'House', 'overview' => 'Trama', 'seasons' => [['season_number' => 1]]]),
+        '*' => Http::response([]),
+    ]);
+
+    Livewire::actingAs(User::factory()->create())->test('pages::search')
+        ->call('add', 100, 'series')->assertOk();
+
+    expect(Show::where('tmdb_id', 100)->exists())->toBeFalse();
+});
