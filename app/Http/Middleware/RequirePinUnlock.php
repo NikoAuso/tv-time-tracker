@@ -15,6 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RequirePinUnlock
 {
+    /**
+     * @param  Closure(Request): Response  $next
+     */
     public function handle(Request $request, Closure $next): Response
     {
         $user = Auth::user();

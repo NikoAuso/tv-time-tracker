@@ -23,10 +23,13 @@ class SeriesProgress
      */
     public static function startedShowIds(int $userId): Collection
     {
-        return DB::table('watched_episodes')
+        /** @var Collection<int, int> $ids */
+        $ids = DB::table('watched_episodes')
             ->join('episodes', 'episodes.id', '=', 'watched_episodes.episode_id')
             ->where('watched_episodes.user_id', $userId)
             ->distinct()->pluck('episodes.show_id');
+
+        return $ids;
     }
 
     /**
@@ -39,6 +42,7 @@ class SeriesProgress
     {
         $started = self::startedShowIds($userId);
 
+        /** @var Collection<int, int> $withUnwatched */
         $withUnwatched = Episode::query()
             ->whereIn('show_id', $started)
             ->where('season_number', '>=', 1)
