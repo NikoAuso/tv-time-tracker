@@ -67,3 +67,16 @@ it('does nothing on resync without a TMDB token', function () {
         ->call('resync')
         ->assertHasNoErrors();
 });
+
+it('warns and keeps the library untouched when TMDB is unreachable', function () {
+    Http::fake(['*' => Http::failedConnection()]);
+    $providers = ['link' => null, 'flatrate' => [['name' => 'Netflix', 'logo_path' => null]]];
+    $show = Show::factory()->create(['tmdb_id' => 500, 'name' => 'House', 'providers' => $providers]);
+
+    Livewire::actingAs(User::factory()->create())->test('pages::settings.resync')
+        ->call('resync')
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params, JSON_UNESCAPED_UNICODE), 'TMDB non è raggiungibile'));
+
+    expect($show->fresh()->name)->toBe('House')
+        ->and($show->fresh()->providers)->toEqual($providers);
+});
