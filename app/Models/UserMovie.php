@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $rating
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Movie $movie
  */
 #[Fillable(['user_id', 'movie_id', 'status', 'is_favorite', 'watched_at', 'rewatch_count', 'rating'])]
 class UserMovie extends Model

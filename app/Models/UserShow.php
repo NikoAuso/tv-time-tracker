@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $followed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Show $show
  */
 #[Fillable(['user_id', 'show_id', 'status', 'is_favorite', 'rating', 'followed_at'])]
 class UserShow extends Model
